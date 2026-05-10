@@ -1,0 +1,18 @@
+{
+  "name": "weather-animals",
+  "version": "1.0.0",
+  "description": "A 3D multiplayer .io game where cats and dogs control the weather and build fortresses",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "nodemon server.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "socket.io": "^4.7.2",
+    "three": "^0.158.0"
+  },
+  "devDependencies": {
+    "nodemon": "^3.0.1"
+  }
+}

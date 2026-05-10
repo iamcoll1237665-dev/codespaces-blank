@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Weather Animals - Home</title>
+  <style>
+    body {
+      margin: 0;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background: radial-gradient(circle at top, #2f6fe4 0%, #0d1b38 55%);
+      color: #f3f5ff;
+    }
+    .shell {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 40px 24px;
+      gap: 24px;
+    }
+    .brand {
+      text-align: center;
+      max-width: 900px;
+      width: 100%;
+    }
+    .brand h1 {
+      font-size: clamp(3rem, 4vw, 5rem);
+      letter-spacing: 0.04em;
+      margin: 0;
+    }
+    .brand p {
+      font-size: 1.05rem;
+      margin: 14px 0 0;
+      color: #dcdff7;
+    }
+    .panel {
+      width: 100%;
+      max-width: 1060px;
+      background: rgba(14, 24, 54, 0.88);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 26px;
+      box-shadow: 0 24px 80px rgba(0,0,0,0.22);
+      overflow: hidden;
+      display: grid;
+      grid-template-columns: 1.2fr 0.95fr;
+      gap: 20px;
+    }
+    .panel .info {
+      padding: 32px;
+    }
+    .panel h2 {
+      margin-top: 0;
+      font-size: 2rem;
+      color: #e3ecff;
+    }
+    .panel p {
+      line-height: 1.7;
+      color: #c7d2ff;
+    }
+    .login-box, .stats-box {
+      background: rgba(18, 31, 70, 0.98);
+      border-radius: 20px;
+      padding: 22px;
+      margin-top: 18px;
+    }
+    .login-box h3, .stats-box h3 {
+      margin: 0 0 16px;
+      font-size: 1.1rem;
+      color: #c1dbff;
+    }
+    .login-box label {
+      display: block;
+      margin: 12px 0 6px;
+      color: #98ace3;
+    }
+    .login-box input, .login-box button {
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 14px;
+      border: 1px solid rgba(255,255,255,0.12);
+      background: rgba(255,255,255,0.05);
+      color: #f8fbff;
+      font-size: 1rem;
+      outline: none;
+      box-sizing: border-box;
+    }
+    .login-box button {
+      cursor: pointer;
+      margin-top: 18px;
+      background: linear-gradient(130deg, #44d1ff 0%, #73e069 100%);
+      border: none;
+      color: #0f1630;
+      font-weight: 700;
+    }
+    .login-box .login-grid {
+      display: grid;
+      gap: 12px;
+    }
+    .cta-grid {
+      display: grid;
+      gap: 14px;
+      margin-top: 22px;
+    }
+    .cta-grid button {
+      border: 0;
+      border-radius: 16px;
+      background: rgba(255,255,255,0.08);
+      color: #f8fbff;
+      padding: 16px;
+      text-align: left;
+      cursor: pointer;
+      transition: transform 0.18s ease, background 0.18s ease;
+    }
+    .cta-grid button:hover {
+      transform: translateY(-2px);
+      background: rgba(255,255,255,0.12);
+    }
+    .cta-grid button span {
+      display: block;
+      font-size: 0.95rem;
+      opacity: 0.82;
+      margin-top: 8px;
+    }
+    .thumb {
+      display: grid;
+      align-items: center;
+      justify-items: center;
+      background: linear-gradient(145deg, rgba(248,252,255,0.06), rgba(24,43,92,0.95));
+      padding: 28px;
+    }
+    .thumb h3 {
+      margin: 0 0 12px;
+      font-size: 1.5rem;
+      color: #e3ecff;
+    }
+    .thumb p {
+      color: #b7c6f4;
+      text-align: center;
+      max-width: 320px;
+    }
+    .pill {
+      margin-top: 18px;
+      display: inline-flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .pill span {
+      background: rgba(255,255,255,0.08);
+      padding: 10px 14px;
+      border-radius: 999px;
+      color: #dbe7ff;
+      font-size: 0.9rem;
+      border: 1px solid rgba(255,255,255,0.08);
+    }
+    .message {
+      margin-top: 18px;
+      color: #a2ccff;
+      min-height: 22px;
+    }
+    @media (max-width: 900px) {
+      .panel {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <div class="brand">
+      <h1>Weather Animals</h1>
+      <p>Welcome to the multiplayer island arena. Sign in, choose your animal, design a home, and build your fortress across the twin islands.</p>
+    </div>
+
+    <div class="panel">
+      <div class="info">
+        <h2>Create your account</h2>
+        <p>Use Google sign-in or create a Weather Animals account with a safe name and password. Your designs and buildings are saved on the server.</p>
+        <div class="login-box">
+          <h3>Weather Animals Sign In</h3>
+          <div class="login-grid">
+            <label for="username">Username</label>
+            <input id="username" type="text" placeholder="Enter a clean username" />
+            <label for="password">Password</label>
+            <input id="password" type="password" placeholder="Enter a secure password" />
+            <button id="signupBtn">Create account</button>
+            <button id="signinBtn">Sign in</button>
+            <hr style="border: none; border-top: 1px solid rgba(255,255,255,0.12); margin: 0;" />
+            <button id="googleBtn">Continue with Google</button>
+          </div>
+          <div class="message" id="homeMessage"></div>
+        </div>
+
+        <div class="stats-box">
+          <h3>Quick Actions</h3>
+          <button id="playBtn">Play the game</button>
+          <button id="editorBtn">Open House Editor</button>
+          <button id="profileBtn">View Profiles</button>
+          <div class="message" id="homeStatus"></div>
+        </div>
+      </div>
+
+      <div class="thumb">
+        <h3>Live Island Hub</h3>
+        <p>Build, survive the weather, fight rival players, and design your home across an expanding auto-generated voxel island.</p>
+        <div class="pill"><span>Shared multiplayer</span><span>Saved builds</span><span>House designer</span></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const usernameInput = document.getElementById('username');
+    const passwordInput = document.getElementById('password');
+    const signupBtn = document.getElementById('signupBtn');
+    const signinBtn = document.getElementById('signinBtn');
+    const googleBtn = document.getElementById('googleBtn');
+    const playBtn = document.getElementById('playBtn');
+    const editorBtn = document.getElementById('editorBtn');
+    const profileBtn = document.getElementById('profileBtn');
+    const homeMessage = document.getElementById('homeMessage');
+    const homeStatus = document.getElementById('homeStatus');
+
+    const stored = JSON.parse(localStorage.getItem('weatherAnimalsAccount') || 'null');
+    if (stored && stored.username) {
+      usernameInput.value = stored.username;
+      homeStatus.textContent = `Signed in as ${stored.username}`;
+    }
+
+    function showMessage(message, error) {
+      homeMessage.textContent = message;
+      homeMessage.style.color = error ? '#ff9ba4' : '#adf4a9';
+    }
+
+    async function signUp() {
+      const username = usernameInput.value.trim();
+      const password = passwordInput.value;
+      if (!username || !password) {
+        showMessage('Username and password are required.', true);
+        return;
+      }
+      const response = await fetch('/api/signup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password })
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        showMessage(result.error || 'Signup failed', true);
+        return;
+      }
+      localStorage.setItem('weatherAnimalsAccount', JSON.stringify({ username }));
+      homeStatus.textContent = `Signed in as ${username}`;
+      showMessage('Account created successfully. Ready to play!', false);
+    }
+
+    async function signIn() {
+      const username = usernameInput.value.trim();
+      const password = passwordInput.value;
+      if (!username || !password) {
+        showMessage('Enter username and password.', true);
+        return;
+      }
+      const response = await fetch('/api/signin', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password })
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        showMessage(result.error || 'Signin failed', true);
+        return;
+      }
+      localStorage.setItem('weatherAnimalsAccount', JSON.stringify({ username }));
+      homeStatus.textContent = `Signed in as ${username}`;
+      showMessage('Signed in successfully. Enjoy the islands!', false);
+    }
+
+    async function googleSignIn() {
+      const email = prompt('Enter your Google email address');
+      if (!email) return;
+      const response = await fetch('/api/google-signin', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email })
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        showMessage(result.error || 'Google sign-in failed', true);
+        return;
+      }
+      localStorage.setItem('weatherAnimalsAccount', JSON.stringify({ username: result.username }));
+      usernameInput.value = result.username;
+      homeStatus.textContent = `Signed in as ${result.username}`;
+      showMessage('Google account linked successfully.', false);
+    }
+
+    function startGame() {
+      window.location.href = '/game';
+    }
+
+    function openEditor() {
+      window.location.href = '/house-editor';
+    }
+
+    async function viewProfiles() {
+      const response = await fetch('/api/profiles');
+      const profiles = await response.json();
+      alert('Profiles:\n' + profiles.map(p => `${p.username} (${p.type})`).join('\n'));
+    }
+
+    signupBtn.onclick = signUp;
+    signinBtn.onclick = signIn;
+    googleBtn.onclick = googleSignIn;
+    playBtn.onclick = startGame;
+    editorBtn.onclick = openEditor;
+    profileBtn.onclick = viewProfiles;
+  </script>
+</body>
+</html>

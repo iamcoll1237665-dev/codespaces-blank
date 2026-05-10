@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>House Designer - Weather Animals</title>
+  <style>
+    body {
+      margin: 0;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background: #091225;
+      color: #e9f1ff;
+    }
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 24px;
+      background: linear-gradient(90deg, rgba(0,13,51,0.96), rgba(5,35,91,0.9));
+      border-bottom: 1px solid rgba(255,255,255,0.08);
+    }
+    .topbar h1 {
+      margin: 0;
+      font-size: 1.25rem;
+    }
+    .layout {
+      display: grid;
+      grid-template-columns: 1.25fr 0.9fr;
+      gap: 16px;
+      padding: 18px 24px 32px;
+    }
+    .grid-box, .tools-box {
+      border-radius: 20px;
+      background: rgba(17, 30, 67, 0.94);
+      border: 1px solid rgba(255,255,255,0.08);
+      padding: 18px;
+      box-shadow: 0 18px 50px rgba(0,0,0,0.25);
+    }
+    .grid-box canvas {
+      width: 100%;
+      height: auto;
+      border-radius: 16px;
+      background: #051025;
+    }
+    .tool-list {
+      display: grid;
+      gap: 12px;
+    }
+    .tool-list button {
+      padding: 14px 14px;
+      border: none;
+      border-radius: 14px;
+      background: rgba(255,255,255,0.05);
+      color: #f4f7ff;
+      font-size: 1rem;
+      cursor: pointer;
+      text-align: left;
+    }
+    .tool-list button.selected {
+      background: linear-gradient(135deg, #5ebcff, #49ff9c);
+      color: #071b2e;
+    }
+    .tool-list label {
+      display: block;
+      margin-top: 12px;
+      color: #a7c1ff;
+    }
+    .save-box {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      margin-top: 18px;
+    }
+    .save-box input {
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 12px;
+      border: 1px solid rgba(255,255,255,0.08);
+      background: rgba(255,255,255,0.05);
+      color: #fff;
+    }
+    .save-box button {
+      padding: 14px 16px;
+      border: none;
+      border-radius: 14px;
+      background: #5bd3ff;
+      color: #081529;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .footer {
+      margin-top: 8px;
+      color: #9fb4dd;
+      font-size: 0.95rem;
+    }
+    @media (max-width: 1000px) {
+      .layout { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div>
+      <h1>House Designer</h1>
+      <div class="footer">Place poles, beds, and chests to create a valid house. Save your design to the server.</div>
+    </div>
+    <button onclick="goHome()">Back to Home</button>
+  </div>
+  <div class="layout">
+    <div class="grid-box">
+      <canvas id="houseCanvas" width="700" height="520"></canvas>
+      <div class="footer">Use the tools to paint the layout. A house requires at least one bed and one chest.</div>
+    </div>
+    <div class="tools-box">
+      <div class="tool-list">
+        <button id="toolPole">Pole</button>
+        <button id="toolBed">Bed</button>
+        <button id="toolChest">Chest</button>
+        <button id="toolFloor">Floor</button>
+        <button id="toolErase">Erase</button>
+      </div>
+      <label for="designName">Design name</label>
+      <input id="designName" placeholder="My cozy cabin" />
+      <button id="saveDesign">Save Design</button>
+      <div id="editorMessage" class="footer"></div>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('houseCanvas');
+    const ctx = canvas.getContext('2d');
+    const gridSize = 14;
+    const cols = 25;
+    const rows = 18;
+    const cellSize = 26;
+    const layout = Array.from({ length: rows }, () => Array(cols).fill(''));
+    let currentTool = 'pole';
+    const colors = {
+      pole: '#99d6ff',
+      bed: '#ff99c7',
+      chest: '#ffd16a',
+      floor: '#8b8b8b'
+    };
+
+    const toolButtons = {
+      pole: document.getElementById('toolPole'),
+      bed: document.getElementById('toolBed'),
+      chest: document.getElementById('toolChest'),
+      floor: document.getElementById('toolFloor'),
+      erase: document.getElementById('toolErase')
+    };
+    function setTool(tool) {
+      currentTool = tool;
+      Object.values(toolButtons).forEach(btn => btn.classList.remove('selected'));
+      toolButtons[tool].classList.add('selected');
+    }
+    Object.entries(toolButtons).forEach(([tool, btn]) => btn.addEventListener('click', () => setTool(tool)));
+    setTool('pole');
+
+    function drawGrid() {
+      ctx.fillStyle = '#08122d';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+      for (let x = 0; x <= cols; x++) {
+        ctx.beginPath();
+        ctx.moveTo(x * cellSize, 0);
+        ctx.lineTo(x * cellSize, rows * cellSize);
+        ctx.stroke();
+      }
+      for (let y = 0; y <= rows; y++) {
+        ctx.beginPath();
+        ctx.moveTo(0, y * cellSize);
+        ctx.lineTo(cols * cellSize, y * cellSize);
+        ctx.stroke();
+      }
+      for (let y = 0; y < rows; y++) {
+        for (let x = 0; x < cols; x++) {
+          const cell = layout[y][x];
+          if (!cell) continue;
+          ctx.fillStyle = colors[cell] || '#ffffff';
+          ctx.fillRect(x * cellSize + 1, y * cellSize + 1, cellSize - 2, cellSize - 2);
+        }
+      }
+    }
+
+    function getCellFromEvent(event) {
+      const rect = canvas.getBoundingClientRect();
+      const x = Math.floor((event.clientX - rect.left) / cellSize);
+      const y = Math.floor((event.clientY - rect.top) / cellSize);
+      if (x < 0 || x >= cols || y < 0 || y >= rows) return null;
+      return { x, y };
+    }
+
+    canvas.addEventListener('mousedown', (event) => {
+      const cell = getCellFromEvent(event);
+      if (!cell) return;
+      if (currentTool === 'erase') {
+        layout[cell.y][cell.x] = '';
+      } else {
+        layout[cell.y][cell.x] = currentTool;
+      }
+      drawGrid();
+    });
+
+    document.getElementById('saveDesign').addEventListener('click', async () => {
+      const name = document.getElementById('designName').value.trim();
+      if (!name) {
+        editorMessage.textContent = 'Please enter a design name.';
+        return;
+      }
+      const bedCount = layout.flat().filter(item => item === 'bed').length;
+      const chestCount = layout.flat().filter(item => item === 'chest').length;
+      if (bedCount < 1 || chestCount < 1) {
+        editorMessage.textContent = 'House needs at least one bed and one chest.';
+        return;
+      }
+      const username = JSON.parse(localStorage.getItem('weatherAnimalsAccount') || 'null')?.username || 'Guest';
+      const response = await fetch('/api/save-house-design', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, owner: username, layout: layout.flat().map((type, index) => ({ type, x: index % cols, y: Math.floor(index / cols) })).filter(item => item.type) })
+      });
+      const result = await response.json();
+      editorMessage.textContent = result.success ? 'Design saved successfully!' : result.error || 'Unable to save design.';
+    });
+
+    function goHome() {
+      window.location.href = '/';
+    }
+
+    const editorMessage = document.getElementById('editorMessage');
+    drawGrid();
+  </script>
+</body>
+</html>

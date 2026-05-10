@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Weather Animals - Choose Your Animal</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background-color: #f0f0f0;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+      margin: 0;
+    }
+    .container {
+      text-align: center;
+      background-color: white;
+      padding: 40px;
+      border-radius: 10px;
+      box-shadow: 0 0 10px rgba(0,0,0,0.1);
+    }
+    h1 {
+      color: #333;
+      margin-bottom: 30px;
+    }
+    .animal-choice {
+      display: flex;
+      justify-content: space-around;
+      margin-top: 30px;
+    }
+    .animal {
+      cursor: pointer;
+      padding: 20px;
+      border: 2px solid #ddd;
+      border-radius: 10px;
+      transition: all 0.3s;
+    }
+    .animal:hover {
+      border-color: #4CAF50;
+      background-color: #f9f9f9;
+    }
+    .animal img {
+      width: 100px;
+      height: 100px;
+    }
+    .animal p {
+      margin-top: 10px;
+      font-weight: bold;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Welcome to Weather Animals!</h1>
+    <p>A 3D multiplayer .io-style world where cats and dogs battle to control the weather and build their fortresses.</p>
+    <p>When it's sunny, gather resources and build towers, houses, crafting tables, and blacksmiths on the island.</p>
+    
+    <div class="animal-choice">
+      <div class="animal" onclick="chooseAnimal('dog')">
+        <img src="https://via.placeholder.com/100x100?text=Dog" alt="Dog">
+        <p>Choose Dog</p>
+      </div>
+      <div class="animal" onclick="chooseAnimal('cat')">
+        <img src="https://via.placeholder.com/100x100?text=Cat" alt="Cat">
+        <p>Choose Cat</p>
+      </div>
+    </div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const socket = io();
+
+    function chooseAnimal(animal) {
+      localStorage.setItem('animal', animal);
+      window.location.href = `game.html?animal=${animal}`;
+    }
+  </script>
+</body>
+</html>

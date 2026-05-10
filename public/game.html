@@ -1,0 +1,1188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Weather Animals - Game</title>
+  <style>
+    body { margin: 0; overflow: hidden; }
+    #ui {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      width: 320px;
+      color: white;
+      font-family: Arial, sans-serif;
+      background: rgba(0,0,0,0.55);
+      padding: 14px;
+      border-radius: 10px;
+      line-height: 1.5;
+      z-index: 10;
+    }
+    #log {
+      position: absolute;
+      bottom: 10px;
+      left: 10px;
+      width: 320px;
+      color: white;
+      font-family: Arial, sans-serif;
+      background: rgba(0,0,0,0.5);
+      padding: 10px;
+      border-radius: 10px;
+      z-index: 10;
+      max-height: 140px;
+      overflow: auto;
+      font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+  <div id="ui">
+    <div>Animal: <strong><span id="animal">Dog</span></strong></div>
+    <div>Player: <strong><span id="playerName">Guest</span></strong></div>
+    <div>Map: <strong><span id="mapName">Aetherfall Archipelago</span></strong></div>
+    <div>Weather: <strong><span id="weatherStatus">Sunny</span></strong></div>
+    <div>Time to rain: <strong><span id="timeToRain">10:00</span></strong></div>
+    <div>Resources:</div>
+    <div style="padding-left: 10px;">Wood: <strong><span id="wood">0</span></strong></div>
+    <div style="padding-left: 10px;">Stone: <strong><span id="stone">0</span></strong></div>
+    <div style="padding-left: 10px;">Metal: <strong><span id="metal">0</span></strong></div>
+    <div style="padding-left: 10px;">Gold: <strong><span id="gold">0</span></strong></div>
+    <div>Selected: <strong><span id="selected">Tower</span></strong></div>
+    <div>Tool: <strong><span id="toolName">Spear</span></strong></div>
+    <div>Health: <strong><span id="health">100</span></strong></div>
+    <div>Kills: <strong><span id="kills">0</span></strong></div>
+    <div>Buildings: <strong><span id="buildings">0</span></strong></div>
+    <div>Score: <strong><span id="score">0</span></strong></div>
+    <div style="margin-top: 8px; font-size: 13px;">Controls: WASD / arrows to move, hold B to show placement preview, left click to build while holding B, right drag to rotate camera, 1=Tower, 2=House, 3=Crafting, 4=Blacksmith, 5=Farm, 6=Mine</div>
+    <button id="recipeBtn" style="margin-top: 10px; width: 100%; padding: 10px 12px; border-radius: 10px; border: none; background: rgba(80, 200, 120, 0.95); color: #061211; font-weight: 700; cursor: pointer;">Open Building Recipes</button>
+  </div>
+  <div id="log">Welcome to Aetherfall Archipelago. Left click to gather or attack, right drag to rotate the camera.</div>
+  <div id="recipePanel" style="position: absolute; top: 50px; right: 20px; width: 300px; max-height: 420px; overflow-y: auto; background: rgba(3, 18, 35, 0.94); border: 1px solid rgba(255,255,255,0.14); border-radius: 16px; padding: 16px; display: none; z-index: 20; color: white; box-shadow: 0 14px 40px rgba(0,0,0,0.4);">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 12px;">
+      <strong>Building Recipes</strong>
+      <button id="closeRecipeBtn" style="border:none; background:none; color:#88f; cursor:pointer; font-size:1rem;">Close</button>
+    </div>
+    <div id="recipeContent"></div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script>
+    const socket = io();
+    let scene, camera, renderer, playerGroup, playerModel, controls, sunLight, hemiLight;
+    let selfId = null;
+    let playerName = 'Guest';
+    let weatherState = { isRaining: false, timeToRain: 600 };
+    const resources = { wood: 0, stone: 0, metal: 0, gold: 0 };
+    let health = 100;
+    let score = 0;
+    let killCount = 0;
+    let selectedStructure = 'tower';
+    let buildPreview = null;
+    let buildMode = false;
+    let dayTime = 0;
+    const buildings = [];
+    const resourceNodes = [];
+    const treeNodes = [];
+    const otherPlayers = {};
+    let playerPosition = { x: 0, y: 0.5, z: 0 };
+    let animal = 'dog';
+    let rainParticles;
+    let attackCooldown = 0;
+    const attackPower = 15;
+    let weatherPowerActive = false;
+    const raycaster = new THREE.Raycaster();
+    const mouse = new THREE.Vector2();
+    const pointerWorld = new THREE.Vector3();
+    const cameraState = { yaw: 0, pitch: -0.25, rotating: false };
+
+    const buildCosts = {
+      tower: { wood: 10, stone: 5, metal: 0, gold: 0 },
+      house: { wood: 15, stone: 10, metal: 0, gold: 0 },
+      crafting: { wood: 8, stone: 4, metal: 2, gold: 0 },
+      blacksmith: { wood: 10, stone: 15, metal: 5, gold: 0 },
+      farm: { wood: 12, stone: 8, metal: 1, gold: 0 },
+      mine: { wood: 20, stone: 20, metal: 10, gold: 0 }
+    };
+    const tools = {
+      spear: { name: 'Spear', attack: 18, range: 3.8, gatherBonus: 1 },
+      axe: { name: 'Axe', attack: 12, range: 2.8, gatherBonus: 2, woodFocus: true },
+      pickaxe: { name: 'Pickaxe', attack: 10, range: 2.6, gatherBonus: 2, rockFocus: true },
+      rod: { name: 'Weather Rod', attack: 15, range: 3.0, gatherBonus: 0, weatherFocus: true }
+    };
+
+    const urlParams = new URLSearchParams(window.location.search);
+    animal = urlParams.get('animal') || localStorage.getItem('animal') || 'dog';
+    document.getElementById('animal').textContent = animal;
+    const storedUser = JSON.parse(localStorage.getItem('weatherAnimalsAccount') || 'null');
+    if (storedUser && storedUser.username) {
+      playerName = storedUser.username;
+    }
+    document.getElementById('playerName').textContent = playerName;
+
+    socket.on('connect', () => {
+      selfId = socket.id;
+      const savedTool = localStorage.getItem('weatherAnimalsTool');
+      if (savedTool && tools[savedTool]) selectedTool = savedTool;
+      document.getElementById('toolName').textContent = tools[selectedTool].name;
+      socket.emit('joinGame', { animal, position: playerPosition, username: playerName, tool: selectedTool });
+    });
+
+    socket.on('gameState', (data) => {
+      weatherState = data.weatherState;
+      updateWeatherDisplay();
+      Object.values(data.players).forEach(player => {
+        if (player.id === selfId) {
+          if (player.position) playerPosition = player.position;
+          if (player.resources) updateResourceUI(player.resources);
+          health = player.health || health;
+          killCount = player.kills || killCount;
+          updatePlayerUI();
+        } else {
+          if (!otherPlayers[player.id]) {
+            createPlayerMesh(player);
+          }
+        }
+      });
+      data.buildings.forEach(createBuildingMesh);
+      updateBuildingUI();
+    });
+
+    socket.on('playerJoined', (player) => {
+      if (player.id !== selfId && !otherPlayers[player.id]) {
+        createPlayerMesh(player);
+      }
+    });
+
+    socket.on('playerMoved', (data) => {
+      if (otherPlayers[data.id] && otherPlayers[data.id].mesh) {
+        otherPlayers[data.id].mesh.position.set(data.position.x, data.position.y, data.position.z);
+      }
+    });
+
+    socket.on('playerLeft', (id) => {
+      if (otherPlayers[id] && otherPlayers[id].mesh) {
+        scene.remove(otherPlayers[id].mesh);
+      }
+      delete otherPlayers[id];
+    });
+
+    socket.on('resourceUpdate', (data) => {
+      if (data.id === selfId) {
+        updateResourceUI(data.resources);
+      }
+    });
+
+    socket.on('playerDamaged', (data) => {
+      if (data.targetId === selfId) {
+        health = data.newHealth;
+        updatePlayerUI();
+        log(`You took damage from ${data.attackerId.substring(0, 5)}!`);
+      }
+      if (data.attackerId === selfId) {
+        log(`You hit ${data.targetId.substring(0, 5)}.`);
+      }
+    });
+
+    socket.on('playerKilled', (data) => {
+      if (data.targetId === selfId) {
+        log('You were defeated! Respawning soon...');
+      }
+      if (data.attackerId === selfId) {
+        killCount += 1;
+        score += 75;
+        updatePlayerUI();
+        log('Enemy defeated! +75 score.');
+      }
+    });
+
+    socket.on('respawn', (data) => {
+      playerPosition = data.position;
+      playerGroup.position.set(data.position.x, data.position.y, data.position.z);
+      health = data.health;
+      updatePlayerUI();
+    });
+
+    socket.on('buildingBuilt', (data) => {
+      if (data.playerId === selfId) {
+        updateResourceUI(data.resources);
+      }
+      createBuildingMesh(data.building);
+      updateBuildingUI();
+    });
+
+    socket.on('weatherUpdate', (state) => {
+      weatherState = state;
+      updateWeatherDisplay();
+      if (rainParticles) rainParticles.visible = weatherState.isRaining;
+      scene.background = new THREE.Color(weatherState.isRaining ? 0x5a6a95 : 0x87CEEB);
+      scene.fog.color.set(scene.background);
+    });
+
+    function updateWeatherDisplay() {
+      document.getElementById('weatherStatus').textContent = weatherState.isRaining ? 'Raining' : 'Sunny';
+      const minutes = Math.floor(weatherState.timeToRain / 60);
+      const seconds = weatherState.timeToRain % 60;
+      document.getElementById('timeToRain').textContent = `${minutes}:${seconds.toString().padStart(2, '0')}`;
+    }
+
+    function updateResourceUI(data) {
+      resources.wood = data.wood || 0;
+      resources.stone = data.stone || 0;
+      resources.metal = data.metal || 0;
+      resources.gold = data.gold || 0;
+      document.getElementById('wood').textContent = resources.wood;
+      document.getElementById('stone').textContent = resources.stone;
+      document.getElementById('metal').textContent = resources.metal;
+      document.getElementById('gold').textContent = resources.gold;
+    }
+
+    function updatePlayerUI() {
+      document.getElementById('health').textContent = health;
+      document.getElementById('kills').textContent = killCount;
+      document.getElementById('selected').textContent = selectedStructure.charAt(0).toUpperCase() + selectedStructure.slice(1);
+      document.getElementById('toolName').textContent = tools[selectedTool].name;
+      updateScoreUI();
+      updateBuildingUI();
+    }
+
+    function renderRecipeLog() {
+      const container = document.getElementById('recipeContent');
+      let html = '<table style="width:100%; border-collapse: collapse; color: #f8f8ff;">';
+      html += '<tr><th style="text-align:left; padding:6px 0;">Building</th><th style="text-align:left; padding:6px 0;">Cost</th></tr>';
+      for (const key of Object.keys(buildCosts)) {
+        const cost = buildCosts[key];
+        const parts = [];
+        if (cost.wood) parts.push(`${cost.wood} wood`);
+        if (cost.stone) parts.push(`${cost.stone} stone`);
+        if (cost.metal) parts.push(`${cost.metal} metal`);
+        if (cost.gold) parts.push(`${cost.gold} gold`);
+        html += `<tr><td style="padding:6px 0; font-weight:700;">${key.charAt(0).toUpperCase() + key.slice(1)}</td><td style="padding:6px 0;">${parts.join(', ') || 'None'}</td></tr>`;
+      }
+      html += '</table>';
+      container.innerHTML = html;
+    }
+
+    function toggleRecipePanel(show) {
+      const panel = document.getElementById('recipePanel');
+      panel.style.display = show ? 'block' : 'none';
+      if (show) renderRecipeLog();
+    }
+
+    function updateBuildingUI() {
+      document.getElementById('buildings').textContent = buildings.length;
+    }
+
+    function getPreviewSize(type) {
+      const sizes = {
+        tower: { x: 3, y: 4, z: 3 },
+        house: { x: 4, y: 2.5, z: 4 },
+        crafting: { x: 3.5, y: 2, z: 3.5 },
+        blacksmith: { x: 4.5, y: 2.5, z: 4.5 },
+        farm: { x: 5, y: 1.8, z: 5 },
+        mine: { x: 5.5, y: 2.5, z: 5.5 }
+      };
+      return sizes[type] || { x: 3, y: 2, z: 3 };
+    }
+
+    function isValidPosition(position) {
+      if (Math.abs(position.x) > 500 || Math.abs(position.z) > 500) return false;
+      const terrain = getTerrainHeight(position.x, position.z);
+      const biome = getBiome(position.x, position.z, terrain);
+      if (['ocean', 'shallow'].includes(biome)) return false;
+      return terrain > -1.2;
+    }
+
+    function updateScoreUI() {
+      document.getElementById('score').textContent = score;
+    }
+
+    function attemptAttack() {
+      if (!weatherState.isRaining) {
+        log('You cannot attack while the weather is sunny.');
+        return false;
+      }
+      if (attackCooldown > 0) {
+        log('Attack is recharging...');
+        return false;
+      }
+      const attackRange = 3.2;
+      const target = Object.values(otherPlayers).find(other => {
+        if (!other.mesh) return false;
+        const distance = other.mesh.position.distanceTo(playerGroup.position);
+        return distance < attackRange;
+      });
+      if (target) {
+        attackCooldown = 28;
+        socket.emit('attackPlayer', { targetId: target.mesh.userData.id });
+        score += 15;
+        updateScoreUI();
+        log('Attacked the nearby player!');
+        return true;
+      }
+      return false;
+    }
+
+    function log(message) {
+      const logElement = document.getElementById('log');
+      const entry = document.createElement('div');
+      entry.textContent = message;
+      logElement.appendChild(entry);
+      logElement.scrollTop = logElement.scrollHeight;
+      if (logElement.children.length > 14) logElement.removeChild(logElement.firstChild);
+    }
+
+    function createAnimalModel(type) {
+      const group = new THREE.Group();
+      const bodyMaterial = new THREE.MeshStandardMaterial({ color: type === 'dog' ? 0x8b4513 : 0x6868c8, roughness: 0.6 });
+      const headMaterial = new THREE.MeshStandardMaterial({ color: type === 'dog' ? 0xa0522d : 0xaab3ff, roughness: 0.6 });
+      const eyeMaterial = new THREE.MeshStandardMaterial({ color: 0x111111 });
+
+      const body = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.85, 1.5), bodyMaterial);
+      body.position.y = 0.7;
+      group.add(body);
+
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.9, 0.9), headMaterial);
+      head.position.set(0, 1.4, 0.8);
+      group.add(head);
+
+      const leftEar = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.45, 0.18), headMaterial);
+      const rightEar = leftEar.clone();
+      if (type === 'dog') {
+        leftEar.position.set(-0.26, 1.65, 0.65);
+        leftEar.rotation.set(0.2, 0, -0.25);
+        rightEar.position.set(0.26, 1.65, 0.65);
+        rightEar.rotation.set(0.2, 0, 0.25);
+      } else {
+        leftEar.geometry = new THREE.BoxGeometry(0.18, 0.5, 0.18);
+        rightEar.geometry = new THREE.BoxGeometry(0.18, 0.5, 0.18);
+        leftEar.position.set(-0.32, 1.75, 0.55);
+        leftEar.rotation.set(0, 0, -0.2);
+        rightEar.position.set(0.32, 1.75, 0.55);
+        rightEar.rotation.set(0, 0, 0.2);
+      }
+      group.add(leftEar);
+      group.add(rightEar);
+
+      const tail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.9, 0.12), bodyMaterial);
+      tail.position.set(type === 'dog' ? 0 : 0, 1.0, -1.2);
+      tail.rotation.x = type === 'dog' ? -0.9 : -1.2;
+      tail.rotation.y = type === 'dog' ? 0 : 0.4;
+      group.add(tail);
+
+      const leftEye = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.14), eyeMaterial);
+      const rightEye = leftEye.clone();
+      leftEye.position.set(-0.16, 1.45, 1.05);
+      rightEye.position.set(0.16, 1.45, 1.05);
+      group.add(leftEye);
+      group.add(rightEye);
+
+      const nose = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.14), eyeMaterial);
+      nose.position.set(0, 1.3, 1.2);
+      group.add(nose);
+
+      if (type === 'cat') {
+        const whiskerMaterial = new THREE.MeshStandardMaterial({ color: 0xd0d6ff, roughness: 0.6 });
+        const whisker1 = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.04, 0.04), whiskerMaterial);
+        whisker1.position.set(-0.22, 1.34, 1.25);
+        whisker1.rotation.y = 0.3;
+        group.add(whisker1);
+        const whisker2 = whisker1.clone();
+        whisker2.position.set(0.22, 1.34, 1.25);
+        whisker2.rotation.y = -0.3;
+        group.add(whisker2);
+      }
+
+      const legMaterial = bodyMaterial;
+      const legGeometry = new THREE.BoxGeometry(0.2, 0.58, 0.2);
+      const frontLeftLeg = new THREE.Mesh(legGeometry, legMaterial);
+      frontLeftLeg.position.set(-0.36, 0.3, 0.5);
+      const frontRightLeg = frontLeftLeg.clone();
+      frontRightLeg.position.x = 0.36;
+      const backLeftLeg = frontLeftLeg.clone();
+      backLeftLeg.position.z = -0.5;
+      const backRightLeg = backLeftLeg.clone();
+      backRightLeg.position.x = 0.36;
+      group.add(frontLeftLeg, frontRightLeg, backLeftLeg, backRightLeg);
+
+      return group;
+    }
+
+    function createPlayerMesh(p) {
+      const group = new THREE.Group();
+      const model = createAnimalModel(p.animal);
+      group.add(model);
+      group.position.set(p.position.x, p.position.y, p.position.z);
+      group.userData.id = p.id;
+      scene.add(group);
+      otherPlayers[p.id] = { ...p, mesh: group };
+    }
+
+    function createBuildingMesh(building) {
+      const group = new THREE.Group();
+      const material = new THREE.MeshStandardMaterial({ color: building.type === 'tower' ? 0x8b4513 : building.type === 'house' ? 0x6b8e23 : building.type === 'crafting' ? 0x8a2be2 : building.type === 'blacksmith' ? 0x444444 : building.type === 'farm' ? 0x9acd32 : building.type === 'mine' ? 0x696969 : 0x8b4513 });
+      const size = building.type === 'tower' ? 4 : building.type === 'house' ? 3 : building.type === 'crafting' ? 3 : building.type === 'blacksmith' ? 4 : building.type === 'farm' ? 5 : building.type === 'mine' ? 6 : 3;
+      for (let x = 0; x < size; x++) {
+        for (let y = 0; y < size; y++) {
+          for (let z = 0; z < size; z++) {
+            if (Math.random() > 0.3) { // Sparse for voxel look
+              const cube = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.5), material);
+              cube.position.set(x * 0.5 - size * 0.25, y * 0.5, z * 0.5 - size * 0.25);
+              group.add(cube);
+            }
+          }
+        }
+      }
+      group.position.set(building.position.x, building.position.y, building.position.z);
+      group.castShadow = true;
+      group.receiveShadow = true;
+      scene.add(group);
+      buildings.push(building);
+    }
+
+    init();
+    animate();
+
+    function init() {
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x87ceeb);
+      scene.fog = new THREE.Fog(0x87ceeb, 40, 220);
+
+      camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 1000);
+      camera.position.set(0, 25, 40);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.shadowMap.enabled = true;
+      document.body.appendChild(renderer.domElement);
+
+      hemiLight = new THREE.HemisphereLight(0xddeeff, 0x202020, 1.0);
+      scene.add(hemiLight);
+
+      sunLight = new THREE.DirectionalLight(0xffffff, 1.1);
+      sunLight.position.set(30, 60, 30);
+      sunLight.castShadow = true;
+      sunLight.shadow.mapSize.width = 2048;
+      sunLight.shadow.mapSize.height = 2048;
+      scene.add(sunLight);
+
+      createIslandTerrain();
+      createBlockTerrain();
+      createVillages();
+      createWater();
+      createResourceNodes();
+      createBiomeVegetation();
+      spawnExtraResources();
+      createSky();
+      createBuildPreview();
+
+      playerGroup = new THREE.Group();
+      playerModel = createAnimalModel(animal);
+      playerGroup.add(playerModel);
+      playerPosition.x = 0;
+      playerPosition.z = 0;
+      playerPosition.y = getTerrainHeight(0, 0) + 0.5;
+      playerGroup.position.set(playerPosition.x, playerPosition.y, playerPosition.z);
+      scene.add(playerGroup);
+
+      controls = { moveForward: false, moveBackward: false, moveLeft: false, moveRight: false };
+      document.addEventListener('keydown', onKeyDown);
+      document.addEventListener('keyup', onKeyUp);
+      renderer.domElement.addEventListener('mousedown', onMouseDown);
+      renderer.domElement.addEventListener('mouseup', onMouseUp);
+      renderer.domElement.addEventListener('mousemove', onMouseMove);
+      renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
+      document.getElementById('recipeBtn').addEventListener('click', () => toggleRecipePanel(true));
+      document.getElementById('closeRecipeBtn').addEventListener('click', () => toggleRecipePanel(false));
+
+      createRain();
+      updatePlayerUI();
+    }
+
+    function createIslandTerrain() {
+      createIslandPatch(0, 0);
+      createIslandPatch(180, -60);
+    }
+
+    function createIslandPatch(offsetX, offsetZ) {
+      const size = 420;
+      const segments = 260;
+      const geometry = new THREE.PlaneGeometry(size, size, segments, segments);
+      const colors = [];
+      const positions = geometry.attributes.position;
+
+      for (let i = 0; i < positions.count; i++) {
+        const x = positions.getX(i);
+        const z = positions.getY(i);
+        const worldX = x + offsetX;
+        const worldZ = z + offsetZ;
+        const height = getTerrainHeight(worldX, worldZ);
+        positions.setZ(i, height);
+        colors.push(...new THREE.Color(getColorForBiome(getBiome(worldX, worldZ, height))).toArray());
+      }
+
+      geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      geometry.computeVertexNormals();
+
+      const material = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: false, roughness: 0.95, metalness: 0.05 });
+      const terrain = new THREE.Mesh(geometry, material);
+      terrain.rotation.x = -Math.PI / 2;
+      terrain.position.set(offsetX, 0, offsetZ);
+      terrain.receiveShadow = true;
+      scene.add(terrain);
+
+      const cliff = new THREE.Mesh(
+        new THREE.CircleGeometry(size * 0.52, 64),
+        new THREE.MeshStandardMaterial({ color: 0x0f3c5a, side: THREE.BackSide })
+      );
+      cliff.rotation.x = -Math.PI / 2;
+      cliff.position.set(offsetX, -2.8, offsetZ);
+      scene.add(cliff);
+    }
+
+    function createBlockTerrain() {
+      const blockGroup = new THREE.Group();
+      const cellSize = 12;
+      for (let x = -220; x <= 360; x += cellSize) {
+        for (let z = -220; z <= 340; z += cellSize) {
+          const height = getTerrainHeight(x, z);
+          if (height < -0.3) continue;
+          const layers = Math.max(1, Math.floor((height + 2) / 0.8));
+          const color = new THREE.Color(getColorForBiome(getBiome(x, z, height)));
+          for (let layer = 0; layer < layers; layer++) {
+            const cube = new THREE.Mesh(
+              new THREE.BoxGeometry(cellSize, 0.8, cellSize),
+              new THREE.MeshStandardMaterial({ color, flatShading: true })
+            );
+            cube.position.set(x, layer * 0.8 + 0.4, z);
+            cube.castShadow = true;
+            cube.receiveShadow = true;
+            blockGroup.add(cube);
+          }
+        }
+      }
+      scene.add(blockGroup);
+    }
+
+    function createVillages() {
+      const villageLocations = [
+        { x: -110, z: -90 },
+        { x: 140, z: 40 },
+        { x: 70, z: -120 },
+        { x: -180, z: 120 },
+        { x: 210, z: -70 }
+      ];
+      villageLocations.forEach(pos => createVillage(pos.x, pos.z));
+    }
+
+    function createVillage(x, z) {
+      const village = new THREE.Group();
+      const houseCount = 4;
+      for (let i = 0; i < houseCount; i++) {
+        const sx = x + (i % 2) * 12;
+        const sz = z + Math.floor(i / 2) * 12;
+        const height = getTerrainHeight(sx, sz);
+        const house = new THREE.Group();
+        const houseBody = new THREE.Mesh(new THREE.BoxGeometry(4, 2.5, 4), new THREE.MeshStandardMaterial({ color: 0x8b5a2b }));
+        houseBody.position.y = 1.25;
+        house.add(houseBody);
+        const roof = new THREE.Mesh(new THREE.ConeGeometry(3.2, 2, 4), new THREE.MeshStandardMaterial({ color: 0x560000 }));
+        roof.rotation.y = Math.PI / 4;
+        roof.position.y = 3.1;
+        house.add(roof);
+        house.position.set(sx, height, sz);
+        village.add(house);
+      }
+      scene.add(village);
+    }
+
+    function getBiome(x, z, height) {
+      if (height < -1.2) return 'ocean';
+      if (height < -0.6) return 'shallow';
+      const dist = Math.sqrt(x * x + z * z);
+      if (height > 8.8) return 'snow';
+      if (height > 5.5) return 'mountain';
+      if (x < -90 && z < -30) return 'desert';
+      if (z > 40 && dist < 80) return 'taiga';
+      if (Math.abs(z) < 15 && x > -30 && x < 80) return 'jungle';
+      if (x > 40 && z < -20) return 'savanna';
+      return 'forest';
+    }
+
+    function getColorForBiome(biome) {
+      const map = {
+        ocean: 0x235c78,
+        shallow: 0x65a5c9,
+        beach: 0xe7d7a3,
+        desert: 0xd9b27f,
+        jungle: 0x1f7d3b,
+        forest: 0x4e8a3d,
+        taiga: 0x3b5b48,
+        savanna: 0xd2c26d,
+        mountain: 0x7c7a6a,
+        snow: 0xf5f7fb
+      };
+      return map[biome] || 0x8bc34a;
+    }
+
+    function getTerrainHeight(x, z) {
+      const nx = x * 0.008;
+      const nz = z * 0.008;
+      let height = perlin(nx, nz) * 14 + perlin(nx * 2, nz * 2) * 4 + perlin(nx * 4, nz * 4) * 1.6;
+      const dist = Math.sqrt(x * x + z * z) / 190;
+      const island = Math.max(0, 1 - Math.pow(dist, 2.35));
+      height = height * island - 2.5;
+
+      const riverPath = Math.sin(z * 0.025) * 45;
+      const riverDist = Math.abs(x - riverPath);
+      if (riverDist < 18) height -= (18 - riverDist) * 0.16;
+
+      const secondRiver = Math.cos(x * 0.023) * 28;
+      const secondDist = Math.abs(z - secondRiver);
+      if (secondDist < 14) height -= (14 - secondDist) * 0.14;
+
+      if (x < -90 && z < -30) height -= 1.4;
+      if (z > 65 && x > -20 && x < 70) height += 2.3;
+      return height;
+    }
+
+    function perlin(x, z) {
+      const xf = Math.floor(x);
+      const zf = Math.floor(z);
+      const xs = x - xf;
+      const zs = z - zf;
+      const tl = randomGradient(xf, zf);
+      const tr = randomGradient(xf + 1, zf);
+      const bl = randomGradient(xf, zf + 1);
+      const br = randomGradient(xf + 1, zf + 1);
+      const u = smooth(xs);
+      const v = smooth(zs);
+      return mix(mix(tl, tr, u), mix(bl, br, u), v);
+    }
+
+    function randomGradient(x, z) {
+      const seed = x * 374761393 + z * 668265263;
+      const value = Math.sin(seed) * 43758.5453123;
+      return value - Math.floor(value);
+    }
+
+    function mix(a, b, t) {
+      return a * (1 - t) + b * t;
+    }
+
+    function smooth(t) {
+      return t * t * (3 - 2 * t);
+    }
+
+    function createWater() {
+      const waterGeometry = new THREE.PlaneGeometry(460, 460, 6, 6);
+      const waterMaterial = new THREE.MeshStandardMaterial({ color: 0x3174a9, transparent: true, opacity: 0.76, roughness: 0.4, metalness: 0.08 });
+      const water = new THREE.Mesh(waterGeometry, waterMaterial);
+      water.rotation.x = -Math.PI / 2;
+      water.position.y = -2.2;
+      scene.add(water);
+    }
+
+    function createResourceNodes() {
+      const types = ['wood', 'stone', 'metal', 'gold'];
+      const spread = 860;
+      for (let i = 0; i < 230; i++) {
+        const x = (Math.random() - 0.5) * spread;
+        const z = (Math.random() - 0.5) * spread;
+        const height = getTerrainHeight(x, z);
+        if (height < -0.3 || height > 8) continue;
+        const biome = getBiome(x, z, height);
+        let type;
+        if (biome === 'desert') type = Math.random() < 0.4 ? 'stone' : 'gold';
+        else if (biome === 'snow') type = Math.random() < 0.6 ? 'stone' : 'metal';
+        else if (biome === 'mountain') type = Math.random() < 0.5 ? 'metal' : 'stone';
+        else if (biome === 'jungle') type = Math.random() < 0.6 ? 'wood' : 'metal';
+        else type = types[Math.floor(Math.random() * types.length)];
+        const color = type === 'wood' ? 0x2d7a1d : type === 'stone' ? 0x8b8b8b : type === 'metal' ? 0x3f94c4 : 0xffd151;
+        const geometry = new THREE.BoxGeometry(0.7, 0.7, 0.7);
+        const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color, roughness: 0.5, metalness: type === 'metal' || type === 'gold' ? 0.35 : 0 }));
+        mesh.position.set(x, height + 0.35, z);
+        mesh.castShadow = true;
+        mesh.userData = { type, resource: true, collectible: true };
+        scene.add(mesh);
+        resourceNodes.push({ type, mesh, collected: false });
+      }
+    }
+
+    function createBiomeVegetation() {
+      const group = new THREE.Group();
+      for (let i = 0; i < 360; i++) {
+        const x = (Math.random() - 0.5) * 860;
+        const z = (Math.random() - 0.5) * 860;
+        const height = getTerrainHeight(x, z);
+        const biome = getBiome(x, z, height);
+        if (['forest', 'jungle', 'taiga'].includes(biome) && Math.random() < 0.55) {
+          group.add(createTree(x, height, z, biome));
+        }
+      }
+      scene.add(group);
+    }
+
+    function spawnExtraResources() {
+      const clusterCenters = [
+        { x: 0, z: 0 },
+        { x: 180, z: -60 },
+        { x: -120, z: 90 },
+        { x: 200, z: -120 },
+        { x: -180, z: 130 }
+      ];
+      for (const center of clusterCenters) {
+        for (let i = 0; i < 18; i++) {
+          const x = center.x + (Math.random() - 0.5) * 90;
+          const z = center.z + (Math.random() - 0.5) * 90;
+          const height = getTerrainHeight(x, z);
+          if (height < -0.3 || height > 8) continue;
+          const biome = getBiome(x, z, height);
+          let type = 'wood';
+          if (biome === 'desert') type = 'stone';
+          else if (biome === 'snow') type = 'metal';
+          else if (biome === 'mountain') type = Math.random() < 0.6 ? 'metal' : 'stone';
+          else if (biome === 'jungle') type = Math.random() < 0.7 ? 'wood' : 'metal';
+          const color = type === 'wood' ? 0x2d7a1d : type === 'stone' ? 0x8b8b8b : type === 'metal' ? 0x3f94c4 : 0xffd151;
+          const geometry = new THREE.BoxGeometry(0.8, 0.8, 0.8);
+          const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color, roughness: 0.5, metalness: type === 'metal' ? 0.35 : 0 }));
+          mesh.position.set(x, height + 0.35, z);
+          mesh.castShadow = true;
+          mesh.userData = { type, resource: true, collectible: true };
+          scene.add(mesh);
+          resourceNodes.push({ type, mesh, collected: false });
+        }
+      }
+    }
+
+    function createTree(x, y, z, biome) {
+      const tree = new THREE.Group();
+      // Trunk made of cubes for voxel style
+      const trunkMaterial = new THREE.MeshStandardMaterial({ color: 0x4f331b });
+      for (let i = 0; i < 5; i++) {
+        const trunkPart = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 0.4), trunkMaterial);
+        trunkPart.position.y = i * 0.4;
+        tree.add(trunkPart);
+      }
+
+      // Leaves made of cubes
+      const leafColor = biome === 'taiga' ? 0x4b7d57 : biome === 'jungle' ? 0x1f6d1d : 0x3a7d32;
+      const leafMaterial = new THREE.MeshStandardMaterial({ color: leafColor });
+      const leafPositions = [
+        [0, 2.0, 0], [0.5, 2.0, 0], [-0.5, 2.0, 0], [0, 2.0, 0.5], [0, 2.0, -0.5],
+        [0, 2.4, 0], [0.5, 2.4, 0], [-0.5, 2.4, 0], [0, 2.4, 0.5], [0, 2.4, -0.5],
+        [0.5, 2.4, 0.5], [-0.5, 2.4, 0.5], [0.5, 2.4, -0.5], [-0.5, 2.4, -0.5],
+        [0, 2.8, 0], [0.5, 2.8, 0], [-0.5, 2.8, 0], [0, 2.8, 0.5], [0, 2.8, -0.5]
+      ];
+      leafPositions.forEach(pos => {
+        const leaf = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 0.4), leafMaterial);
+        leaf.position.set(pos[0], pos[1], pos[2]);
+        tree.add(leaf);
+      });
+
+      tree.userData = { type: 'wood', resource: true, collectible: true };
+      tree.position.set(x, y, z);
+      treeNodes.push(tree);
+      return tree;
+    }
+
+    function createRain() {
+      const rainGeometry = new THREE.BufferGeometry();
+      const rainCount = 1800;
+      const positions = new Float32Array(rainCount * 3);
+      for (let i = 0; i < rainCount; i++) {
+        positions[i * 3] = (Math.random() - 0.5) * 260;
+        positions[i * 3 + 1] = Math.random() * 60 + 10;
+        positions[i * 3 + 2] = (Math.random() - 0.5) * 260;
+      }
+      rainGeometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      const rainMaterial = new THREE.PointsMaterial({ color: 0xadd8ff, size: 0.08, transparent: true, opacity: 0.7 });
+      rainParticles = new THREE.Points(rainGeometry, rainMaterial);
+      rainParticles.visible = false;
+      scene.add(rainParticles);
+    }
+
+    function createSky() {
+      const skyGroup = new THREE.Group();
+      const cloudMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.8 });
+      for (let i = 0; i < 50; i++) {
+        const cloud = new THREE.Group();
+        const numParts = Math.floor(Math.random() * 5) + 3;
+        for (let j = 0; j < numParts; j++) {
+          const part = new THREE.Mesh(new THREE.SphereGeometry(Math.random() * 2 + 1, 8, 8), cloudMaterial);
+          part.position.set((Math.random() - 0.5) * 10, Math.random() * 2, (Math.random() - 0.5) * 10);
+          cloud.add(part);
+        }
+        cloud.position.set((Math.random() - 0.5) * 400, 30 + Math.random() * 10, (Math.random() - 0.5) * 400);
+        skyGroup.add(cloud);
+      }
+      scene.add(skyGroup);
+    }
+
+    function createBuildPreview() {
+      const geometry = new THREE.BoxGeometry(1, 1, 1);
+      const material = new THREE.MeshStandardMaterial({ color: 0x35d86f, transparent: true, opacity: 0.28, depthWrite: false });
+      buildPreview = new THREE.Mesh(geometry, material);
+      buildPreview.visible = false;
+      scene.add(buildPreview);
+    }
+
+    function onMouseDown(event) {
+      if (event.button === 0) {
+        if (buildMode) {
+          const groundPoint = getGroundPoint();
+          if (groundPoint) {
+            buildStructureAt(groundPoint);
+            return;
+          }
+        }
+        const hit = getPointerIntersect();
+        if (hit) {
+          const resource = getResourceNodeFromObject(hit.object);
+          if (resource) {
+            gatherNode(resource);
+            return;
+          }
+          const tree = getTreeNodeFromObject(hit.object);
+          if (tree) {
+            gatherTree(tree);
+            return;
+          }
+        }
+        if (!attemptAttack()) {
+          gatherResource();
+        }
+      }
+      if (event.button === 2) {
+        cameraState.rotating = true;
+      }
+    }
+
+    function onMouseUp(event) {
+      if (event.button === 2) {
+        cameraState.rotating = false;
+      }
+    }
+
+    function onMouseMove(event) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+      mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+      const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+      raycaster.setFromCamera(mouse, camera);
+      raycaster.ray.intersectPlane(plane, pointerWorld);
+      if (pointerWorld) {
+        const dx = pointerWorld.x - playerGroup.position.x;
+        const dz = pointerWorld.z - playerGroup.position.z;
+        playerModel.rotation.y = Math.atan2(dx, dz);
+      }
+      if (buildPreview && selectedStructure && buildMode) {
+        const groundPoint = getGroundPoint();
+        if (groundPoint) {
+          const y = getTerrainHeight(groundPoint.x, groundPoint.z);
+          const size = getPreviewSize(selectedStructure);
+          buildPreview.position.set(groundPoint.x, y + size.y / 2, groundPoint.z);
+          buildPreview.scale.set(size.x, size.y, size.z);
+          buildPreview.visible = true;
+        } else {
+          buildPreview.visible = false;
+        }
+      } else if (buildPreview) {
+        buildPreview.visible = false;
+      }
+      if (cameraState.rotating) {
+        cameraState.yaw -= event.movementX * 0.0025;
+        cameraState.pitch = Math.max(-1.3, Math.min(0.5, cameraState.pitch - event.movementY * 0.0025));
+      }
+    }
+
+    function getPointerIntersect() {
+      raycaster.setFromCamera(mouse, camera);
+      const hits = raycaster.intersectObjects(scene.children, true);
+      return hits.length ? hits[0] : null;
+    }
+
+    function getGroundPoint() {
+      const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+      raycaster.setFromCamera(mouse, camera);
+      const point = new THREE.Vector3();
+      if (raycaster.ray.intersectPlane(plane, point)) {
+        return point;
+      }
+      return null;
+    }
+
+    function getResourceNodeFromObject(object) {
+      let current = object;
+      while (current) {
+        if (current.userData && current.userData.resource) return current;
+        current = current.parent;
+      }
+      return null;
+    }
+
+    function isNearCraftingTable() {
+      return buildings.some(building => {
+        if (building.type !== 'crafting' || !building.position) return false;
+        const dx = building.position.x - playerGroup.position.x;
+        const dz = building.position.z - playerGroup.position.z;
+        return Math.sqrt(dx * dx + dz * dz) < 6;
+      });
+    }
+
+    function showToolPanel(show) {
+      const panel = document.getElementById('toolPanel');
+      panel.style.display = show ? 'block' : 'none';
+    }
+
+    function getTreeNodeFromObject(object) {
+      let current = object;
+      while (current) {
+        if (current.userData && current.userData.tree) return current;
+        current = current.parent;
+      }
+      return null;
+    }
+
+    function gatherNode(node) {
+      const match = resourceNodes.find(item => item.mesh === node);
+      if (match && !match.collected && playerGroup.position.distanceTo(node.position) < 4.5) {
+        match.collected = true;
+        scene.remove(node);
+        resources[match.type] += 1 + (tools[selectedTool]?.rockFocus ? 1 : 0);
+        score += 10;
+        updateScoreUI();
+        socket.emit('gatherResource', { type: match.type });
+        log(`Gathered ${match.type}.`);
+      }
+    }
+
+    function gatherTree(tree) {
+      if (playerGroup.position.distanceTo(tree.position) < 5.5) {
+        resources.wood += 1 + (tools[selectedTool]?.woodFocus ? 1 : 0);
+        score += 15;
+        updateScoreUI();
+        socket.emit('gatherResource', { type: 'wood' });
+        log('Chopped wood from a tree.');
+      } else {
+        log('Move closer to the tree to gather.');
+      }
+    }
+
+    function onKeyDown(event) {
+      switch (event.code) {
+        case 'KeyW':
+        case 'ArrowUp':
+          controls.moveForward = true;
+          break;
+        case 'KeyS':
+        case 'ArrowDown':
+          controls.moveBackward = true;
+          break;
+        case 'KeyA':
+        case 'ArrowLeft':
+          controls.moveLeft = true;
+          break;
+        case 'KeyD':
+        case 'ArrowRight':
+          controls.moveRight = true;
+          break;
+        case 'Digit1':
+          selectedStructure = 'tower';
+          log('Selected tower build mode. Left click to place.');
+          updatePlayerUI();
+          break;
+        case 'Digit2':
+          selectedStructure = 'house';
+          log('Selected house build mode. Left click to place.');
+          updatePlayerUI();
+          break;
+        case 'Digit3':
+          selectedStructure = 'crafting';
+          log('Selected crafting build mode. Left click to place.');
+          updatePlayerUI();
+          break;
+        case 'Digit4':
+          selectedStructure = 'blacksmith';
+          log('Selected blacksmith build mode. Left click to place.');
+          updatePlayerUI();
+          break;
+        case 'Digit5':
+          selectedStructure = 'farm';
+          log('Selected farm build mode. Left click to place.');
+          updatePlayerUI();
+          break;
+        case 'Digit6':
+          selectedStructure = 'mine';
+          log('Selected mine build mode. Left click to place.');
+          updatePlayerUI();
+          break;
+        case 'KeyE':
+          weatherPowerActive = !weatherPowerActive;
+          log(weatherPowerActive ? 'Weather power active: storm will arrive faster.' : 'Weather power deactivated.');
+          socket.emit('toggleWeatherPower', { active: weatherPowerActive });
+          break;
+      }
+    }
+
+    function onKeyUp(event) {
+      switch (event.code) {
+        case 'KeyW':
+        case 'ArrowUp':
+          controls.moveForward = false;
+          break;
+        case 'KeyS':
+        case 'ArrowDown':
+          controls.moveBackward = false;
+          break;
+        case 'KeyA':
+        case 'ArrowLeft':
+          controls.moveLeft = false;
+          break;
+        case 'KeyD':
+        case 'ArrowRight':
+          controls.moveRight = false;
+          break;
+        case 'KeyB':
+          buildMode = false;
+          if (buildPreview) buildPreview.visible = false;
+          log('Build preview disabled.');
+          break;
+      }
+    }
+
+    function gatherResource() {
+      const gatherRange = 2;
+      for (let node of resourceNodes) {
+        if (node.collected) continue;
+        const distance = Math.sqrt((node.mesh.position.x - playerGroup.position.x) ** 2 + (node.mesh.position.z - playerGroup.position.z) ** 2);
+        if (distance < gatherRange) {
+          node.collected = true;
+          scene.remove(node.mesh);
+          resources[node.type]++;
+          score += 10;
+          updateScoreUI();
+          socket.emit('gatherResource', { type: node.type });
+          log(`Gathered ${node.type}.`);
+          break;
+        }
+      }
+    }
+
+    function buildStructure(type) {
+      if (weatherState.isRaining) {
+        log('Cannot build while raining.');
+        return;
+      }
+      const cost = buildCosts[type];
+      if (!canAfford(cost)) {
+        log(`Not enough resources to build ${type}.`);
+        return;
+      }
+      const position = {
+        x: playerGroup.position.x + (Math.random() - 0.5) * 6,
+        z: playerGroup.position.z + (Math.random() - 0.5) * 6
+      };
+      position.y = getTerrainHeight(position.x, position.z);
+      socket.emit('buildStructure', { type, position });
+      score += 50;
+      updateScoreUI();
+      log(`Building requested: ${type}.`);
+    }
+
+    function buildStructureAt(point) {
+      if (weatherState.isRaining) {
+        log('Cannot place while raining.');
+        return;
+      }
+      const cost = buildCosts[selectedStructure];
+      if (!canAfford(cost)) {
+        log(`Not enough resources to place ${selectedStructure}.`);
+        return;
+      }
+      const position = {
+        x: point.x,
+        z: point.z,
+        y: getTerrainHeight(point.x, point.z)
+      };
+      socket.emit('buildStructure', { type: selectedStructure, position });
+      score += 50;
+      updateScoreUI();
+      log(`Placed ${selectedStructure} at the terrain.`);
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const speed = 0.18;
+      let moved = false;
+      const forward = new THREE.Vector3();
+      const right = new THREE.Vector3();
+      if (pointerWorld) {
+        forward.set(pointerWorld.x - playerGroup.position.x, 0, pointerWorld.z - playerGroup.position.z).normalize();
+      } else {
+        forward.set(0, 0, -1);
+      }
+      right.set(forward.z, 0, -forward.x);
+
+      if (controls.moveForward) { playerGroup.position.addScaledVector(forward, speed); moved = true; }
+      if (controls.moveBackward) { playerGroup.position.addScaledVector(forward, -speed); moved = true; }
+      if (controls.moveLeft) { playerGroup.position.addScaledVector(right, -speed); moved = true; }
+      if (controls.moveRight) { playerGroup.position.addScaledVector(right, speed); moved = true; }
+
+      const previousPosition = playerGroup.position.clone();
+      if (moved) {
+        playerGroup.position.y = getTerrainHeight(playerGroup.position.x, playerGroup.position.z) + 0.55;
+        if (!isValidPosition(playerGroup.position)) {
+          playerGroup.position.copy(previousPosition);
+        } else {
+          socket.emit('updatePosition', {
+            x: playerGroup.position.x,
+            y: playerGroup.position.y,
+            z: playerGroup.position.z
+          });
+        }
+      }
+
+      const target = new THREE.Vector3(playerGroup.position.x, playerGroup.position.y + 2.2, playerGroup.position.z);
+      const cameraOffset = new THREE.Vector3(
+        Math.sin(cameraState.yaw) * 19,
+        10 + Math.sin(cameraState.pitch + 0.4) * 4,
+        Math.cos(cameraState.yaw) * 19
+      );
+      const desiredPosition = target.clone().add(cameraOffset);
+      camera.position.lerp(desiredPosition, 0.12);
+      camera.lookAt(target);
+
+      if (playerModel) {
+        const footSwing = moved ? Math.sin(Date.now() * 0.014) * 0.06 : 0;
+        playerModel.position.y = 0.7 + footSwing;
+        playerModel.rotation.y += 0;
+        if (playerModel.children[4]) {
+          playerModel.children[4].rotation.y = Math.sin(Date.now() * 0.005) * 0.35;
+        }
+      }
+
+      if (attackCooldown > 0) {
+        attackCooldown = Math.max(0, attackCooldown - 1);
+      }
+
+      dayTime += 0.008;
+      const cycle = Math.sin(dayTime);
+      sunLight.intensity = 0.8 + cycle * 0.25;
+      hemiLight.intensity = 0.9 + cycle * 0.15;
+      const skyColor = new THREE.Color().setHSL(0.6, 0.65, 0.65 + cycle * 0.15);
+      scene.background = skyColor;
+      scene.fog.color.copy(skyColor);
+
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>
